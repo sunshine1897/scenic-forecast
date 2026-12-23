@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+forecast_cache.db
+.DS_Store
+scenic-pwa-app.zip

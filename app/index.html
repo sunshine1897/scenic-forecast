@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070d1c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+  <title>星景气象 · 摄影景观预测</title>
+</head>
+<body>
+  <canvas id="starfield"></canvas>
+
+  <svg class="astrolabe" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="200" cy="200" r="190" stroke="#93c5fd" stroke-width="1" stroke-dasharray="4 6" />
+    <circle cx="200" cy="200" r="165" stroke="#bfdbfe" stroke-width="1.2" />
+    <circle cx="200" cy="200" r="138" stroke="#93c5fd" stroke-width="0.8" stroke-dasharray="12 6" />
+    <circle cx="200" cy="200" r="105" stroke="#93c5fd" stroke-width="1" />
+    <circle cx="200" cy="200" r="68" stroke="#bfdbfe" stroke-width="0.8" stroke-dasharray="2 4" />
+    <line x1="200" y1="8" x2="200" y2="392" stroke="#93c5fd" stroke-width="0.6" />
+    <line x1="8" y1="200" x2="392" y2="200" stroke="#93c5fd" stroke-width="0.6" />
+    <line x1="65" y1="65" x2="335" y2="335" stroke="#93c5fd" stroke-width="0.5" />
+    <line x1="335" y1="65" x2="65" y2="335" stroke="#93c5fd" stroke-width="0.5" />
+  </svg>
+
+  <main class="app" id="appRoot">
+    <!-- 顶部搜索与定位 -->
+    <div class="top-bar">
+      <div class="search-box">
+        <input id="cityInput" type="text" placeholder="搜索全国城市或景点（如：黄山、大理）" />
+      </div>
+      <button class="btn-icon" id="searchBtn">查询</button>
+      <button class="btn-icon" id="gpsBtn" title="使用当前 GPS 定位">📍</button>
+    </div>
+
+    <!-- 收藏机位快捷切换（支持左右滑动切换） -->
+    <div class="spots-row">
+      <div class="presets" id="presetsBar"></div>
+      <button class="fav-toggle" id="favBtn" title="收藏/取消收藏当前机位">☆ 收藏</button>
+    </div>
+
+    <!-- 标题与地点信息 -->
+    <section class="hero">
+      <div>
+        <h1 class="hero-title">预测内容</h1>
+        <div class="hero-sub">Forecast contents</div>
+      </div>
+      <div class="loc-meta" id="locMeta">
+        <strong>加载中...</strong>
+        <span>海拔 --</span>
+      </div>
+    </section>
+
+    <!-- 今日最佳出片机会决策横幅 -->
+    <section id="decisionBanner"></section>
+
+    <!-- 7天日期快捷切换 -->
+    <div class="day-tabs" id="dayTabs"></div>
+
+    <!-- 主内容区（3x3 卡片 + 可视化详情 + 7天热力条 + 全览） -->
+    <div id="contentArea">
+      <div class="status-msg">正在手机本地计算天文并拉取气象光路数据...</div>
+    </div>
+
+    <footer class="footer">
+      <div id="footerInfo">纯本地运行 · Open-Meteo + 本地天文算法</div>
+      <div class="footer-tip">提示：左右滑动可快速切换收藏机位 · 浏览器菜单可“添加到主屏幕”</div>
+    </footer>
+  </main>
+
+  <script type="module" src="./ui.js"></script>
+</body>
+</html>
