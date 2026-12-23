@@ -753,7 +753,7 @@ function scoreSunny(pointData, dateObj) {
 
 function scoreRain(pointData, dateObj) {
   let totalMm = 0;
-  let maxProb = 0;
+  let maxRainProb = 0;
   let peakMm = 0;
   let peakHour = null;
   const blocks = [
@@ -769,9 +769,12 @@ function scoreRain(pointData, dateObj) {
     const rec = getHourRecord(pointData, `${dateObj.iso}T${String(h).padStart(2, "0")}:00`);
     if (!rec) continue;
     const mm = rec.rain ?? 0;
+    const snow = rec.snowfall ?? 0;
+    const temp = rec.temperature_2m ?? 5;
     const prob = rec.precipitation_probability ?? 0;
     totalMm += mm;
-    if (prob > maxProb) maxProb = prob;
+    // 只有气温 > 0°C 且非纯降雪时段，才将降水概率算作降雨概率
+    if (temp > 0 && snow < 0.05 && prob > maxRainProb) maxRainProb = prob;
     if (mm > peakMm) {
       peakMm = mm;
       peakHour = `${String(h).padStart(2, "0")}:00`;
@@ -796,24 +799,24 @@ function scoreRain(pointData, dateObj) {
   } else if (totalMm >= 0.5) {
     level = "小雨";
     score = Math.round(42 + ((totalMm - 0.5) / 9.5) * 23);
-  } else if (totalMm >= 0.1 || maxProb >= 40) {
+  } else if (totalMm >= 0.1 || maxRainProb >= 40) {
     level = "零星阵雨";
-    score = Math.round(clamp(20 + maxProb * 0.25, 20, 40));
+    score = Math.round(clamp(20 + maxRainProb * 0.25, 20, 40));
   }
 
   const detail =
     totalMm >= 0.1
-      ? `${level}（24h 累计降雨 ${totalMm.toFixed(1)}mm）| 峰值 ${peakHour}（${peakMm.toFixed(1)}mm/h），最高降水概率 ${Math.round(maxProb)}%`
-      : maxProb >= 40
-        ? `局地可能有零星阵雨（最高降水概率 ${Math.round(maxProb)}%，累计降雨 < 0.1mm）`
-        : `当日无明显降雨（最高降水概率 ${Math.round(maxProb)}%）`;
+      ? `${level}（24h 累计降雨 ${totalMm.toFixed(1)}mm）| 峰值 ${peakHour}（${peakMm.toFixed(1)}mm/h），最高降雨概率 ${Math.round(maxRainProb)}%`
+      : maxRainProb >= 40
+        ? `局地可能有零星阵雨（最高降雨概率 ${Math.round(maxRainProb)}%，累计降雨 < 0.1mm）`
+        : `当日无明显降雨（最高降雨概率 ${Math.round(maxRainProb)}%）`;
 
   return {
     score,
     rating: level,
     summary: totalMm >= 0.1 ? `${level} ${totalMm}mm` : level,
     detail,
-    metrics: { level, totalMm, maxProb: Math.round(maxProb), peakHour, blocks },
+    metrics: { level, totalMm, maxProb: Math.round(maxRainProb), peakHour, blocks },
   };
 }
 
