@@ -1,4 +1,4 @@
-import { PRESET_LOCATIONS, getForecast } from "./engine.js";
+import { PRESET_LOCATIONS, getForecast } from "./engine.js?v=3";
 
 const GRID_ORDER = [
   "morning_glow", "evening_glow", "cloud_sea",
@@ -476,7 +476,7 @@ function renderAll() {
 
   const cacheTag = state.data.cached ? "本地缓存" : "实时计算";
   document.getElementById("footerInfo").textContent =
-    `更新于 ${state.data.generatedAt}（${cacheTag}）· 纯手机端计算 · Open-Meteo`;
+    `v1.3 · 更新于 ${state.data.generatedAt}（${cacheTag}）· Open-Meteo`;
 }
 
 async function loadSpot(spot, forceRefresh = false) {

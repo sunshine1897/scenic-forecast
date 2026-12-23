@@ -1,4 +1,4 @@
-const CACHE_NAME = "scenic-pwa-v2";
+const CACHE_NAME = "scenic-pwa-v3";
 const ASSETS = ["./", "./index.html", "./styles.css", "./engine.js", "./ui.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -20,7 +20,7 @@ self.addEventListener("fetch", (event) => {
   // 静态资源改用“网络优先 + 离线缓存兜底”，确保每次更新手机刷新立即可见
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: "no-cache" })
         .then((resp) => {
           const copy = resp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
