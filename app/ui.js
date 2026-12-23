@@ -1,8 +1,9 @@
-import { PRESET_LOCATIONS, getForecast } from "./engine.js?v=3";
+import { PRESET_LOCATIONS, getForecast } from "./engine.js?v=4";
 
 const GRID_ORDER = [
   "morning_glow", "evening_glow", "cloud_sea",
   "rime", "rainbow", "meteor",
+  "snow", "sunny", "rain",
   "sunrise", "sunset", "moon",
 ];
 
@@ -282,6 +283,68 @@ function renderVizForItem(sel) {
     `;
   }
 
+  if (sel.key === "snow" && m.blocks?.length) {
+    const maxCm = Math.max(1, ...m.blocks.map((b) => b.cm));
+    return `
+      <div class="viz-box">
+        <div class="viz-label"><span>全天分段降雪量（cm）</span><span>${m.level} · 累计 ${m.totalCm}cm</span></div>
+        <div class="mini-bars">
+          ${m.blocks
+            .map(
+              (b) => `
+            <div class="mbar-col">
+              <div class="mbar-val">${b.cm > 0 ? b.cm : "0"}</div>
+              <div class="mbar-stick" style="height:${b.cm > 0 ? Math.max(8, (b.cm / maxCm) * 46) : 4}px; background:${b.cm > 0 ? "#e0f2fe" : "rgba(203,213,225,0.22)"}"></div>
+              <div class="mbar-lbl">${b.label.slice(0, 2)}时</div>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  if (sel.key === "sunny" && m.series?.length) {
+    return `
+      <div class="viz-box">
+        <div class="viz-label"><span>白天晴朗度与气温（%）</span><span>气温 ${m.tRange}</span></div>
+        <div class="mini-bars">
+          ${m.series
+            .map(
+              (pt) => `
+            <div class="mbar-col">
+              <div class="mbar-val">${pt.temp != null ? pt.temp + "°" : pt.clearPct + "%"}</div>
+              <div class="mbar-stick" style="height:${Math.max(6, pt.clearPct * 0.46)}px; background:${pt.clearPct >= 70 ? "#fbbf24" : "#93c5fd"}"></div>
+              <div class="mbar-lbl">${pt.hour}</div>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  if (sel.key === "rain" && m.blocks?.length) {
+    const maxMm = Math.max(1, ...m.blocks.map((b) => b.mm));
+    return `
+      <div class="viz-box">
+        <div class="viz-label"><span>全天分段降雨量（mm）</span><span>${m.level} · 累计 ${m.totalMm}mm</span></div>
+        <div class="mini-bars">
+          ${m.blocks
+            .map(
+              (b) => `
+            <div class="mbar-col">
+              <div class="mbar-val">${b.mm > 0 ? b.mm : "0"}</div>
+              <div class="mbar-stick" style="height:${b.mm > 0 ? Math.max(8, (b.mm / maxMm) * 46) : 4}px; background:${b.mm > 0 ? "#38bdf8" : "rgba(203,213,225,0.22)"}"></div>
+              <div class="mbar-lbl">${b.label.slice(0, 2)}时</div>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+  }
+
   return "";
 }
 
@@ -398,14 +461,14 @@ function renderAll() {
     renderAll();
   };
 
-  // 3x3 网格
+  // 4x3 网格（12 项预测）
   const gridHtml = `
     <section class="grid-9">
       ${GRID_ORDER.map((k) => {
         const it = items[k];
         const cls = levelClass(it);
         const glow = tileGlowClass(it);
-        const val = it.score !== null && it.score !== undefined ? `${it.score}分 · ${it.rating}` : it.summary;
+        const val = it.summary;
         return `
           <div class="tile ${glow} ${state.selectedKey === k ? "selected" : ""}" data-key="${k}">
             <div class="tile-name">${it.name}</div>
@@ -443,11 +506,12 @@ function renderAll() {
       ${GRID_ORDER.map((k) => {
         const it = items[k];
         const cls = levelClass(it);
+        const rightText = (k === "snow" || k === "rain" || it.score === null || it.score === undefined) ? it.summary : `${it.score}分`;
         return `
           <div class="ov-row" data-ov-key="${k}">
             <span class="ov-label">${it.name}</span>
             <span class="ov-desc">${it.detail}</span>
-            <span class="ov-val ${cls}">${it.score !== null && it.score !== undefined ? it.score + "分" : it.summary}</span>
+            <span class="ov-val ${cls}">${rightText}</span>
           </div>`;
       }).join("")}
     </section>
@@ -476,7 +540,7 @@ function renderAll() {
 
   const cacheTag = state.data.cached ? "本地缓存" : "实时计算";
   document.getElementById("footerInfo").textContent =
-    `v1.3 · 更新于 ${state.data.generatedAt}（${cacheTag}）· Open-Meteo`;
+    `v1.4 · 更新于 ${state.data.generatedAt}（${cacheTag}）· Open-Meteo`;
 }
 
 async function loadSpot(spot, forceRefresh = false) {

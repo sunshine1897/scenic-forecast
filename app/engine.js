@@ -41,6 +41,8 @@ const HOURLY_VARS = [
   "relative_humidity_2m",
   "dew_point_2m",
   "precipitation",
+  "rain",
+  "snowfall",
   "precipitation_probability",
   "cloud_cover",
   "cloud_cover_low",
@@ -630,6 +632,191 @@ function scoreMeteor(pointData, dateObj, moonIllum) {
   };
 }
 
+function scoreSnow(pointData, dateObj) {
+  let totalCm = 0;
+  let peakCm = 0;
+  let peakHour = null;
+  let minTemp = 99;
+  const blocks = [
+    { label: "00-04", hours: [0, 1, 2, 3], cm: 0 },
+    { label: "04-08", hours: [4, 5, 6, 7], cm: 0 },
+    { label: "08-12", hours: [8, 9, 10, 11], cm: 0 },
+    { label: "12-16", hours: [12, 13, 14, 15], cm: 0 },
+    { label: "16-20", hours: [16, 17, 18, 19], cm: 0 },
+    { label: "20-24", hours: [20, 21, 22, 23], cm: 0 },
+  ];
+
+  for (let h = 0; h < 24; h++) {
+    const rec = getHourRecord(pointData, `${dateObj.iso}T${String(h).padStart(2, "0")}:00`);
+    if (!rec) continue;
+    const cm = rec.snowfall ?? 0;
+    const t = rec.temperature_2m;
+    if (t != null && t < minTemp) minTemp = t;
+    totalCm += cm;
+    if (cm > peakCm) {
+      peakCm = cm;
+      peakHour = `${String(h).padStart(2, "0")}:00`;
+    }
+    blocks[Math.floor(h / 4)].cm += cm;
+  }
+
+  totalCm = Math.round(totalCm * 10) / 10;
+  blocks.forEach((b) => (b.cm = Math.round(b.cm * 10) / 10));
+
+  let level = "无雪";
+  let score = 0;
+  if (totalCm >= 10.0) {
+    level = "暴雪";
+    score = Math.round(clamp(92 + (totalCm - 10) * 0.8, 92, 100));
+  } else if (totalCm >= 5.0) {
+    level = "大雪";
+    score = Math.round(80 + ((totalCm - 5.0) / 5.0) * 12);
+  } else if (totalCm >= 2.5) {
+    level = "中雪";
+    score = Math.round(65 + ((totalCm - 2.5) / 2.5) * 15);
+  } else if (totalCm >= 0.5) {
+    level = "小雪";
+    score = Math.round(45 + ((totalCm - 0.5) / 2.0) * 20);
+  } else if (totalCm >= 0.1) {
+    level = "零星小雪";
+    score = Math.round(25 + (totalCm / 0.5) * 20);
+  }
+
+  const tempNote = minTemp < 90 ? `全天最低温 ${minTemp.toFixed(1)}°C` : "";
+  const detail =
+    totalCm >= 0.1
+      ? `${level}（24h 累计降雪 ${totalCm.toFixed(1)}cm）| 降雪峰值 ${peakHour}（${peakCm.toFixed(1)}cm/h），${tempNote}`
+      : `当日无降雪（${tempNote}）`;
+
+  return {
+    score,
+    rating: level,
+    summary: totalCm >= 0.1 ? `${level} ${totalCm}cm` : "无雪",
+    detail,
+    metrics: { level, totalCm, peakHour, peakCm: Math.round(peakCm * 10) / 10, blocks },
+  };
+}
+
+function scoreSunny(pointData, dateObj) {
+  let cloudSum = 0;
+  let visSum = 0;
+  let precipSum = 0;
+  let count = 0;
+  let minT = 99;
+  let maxT = -99;
+  const series = [];
+
+  for (let h = 7; h <= 18; h++) {
+    const rec = getHourRecord(pointData, `${dateObj.iso}T${String(h).padStart(2, "0")}:00`);
+    if (!rec) continue;
+    const c = rec.cloud_cover ?? 50;
+    const visKm = (rec.visibility ?? 15000) / 1000;
+    const p = rec.precipitation ?? 0;
+    const t = rec.temperature_2m;
+    if (t != null) {
+      if (t < minT) minT = t;
+      if (t > maxT) maxT = t;
+    }
+    cloudSum += c;
+    visSum += visKm;
+    precipSum += p;
+    count++;
+    if (h % 2 === 0) {
+      series.push({ hour: `${String(h).padStart(2, "0")}时`, clearPct: Math.round(100 - c), temp: t != null ? Math.round(t) : null });
+    }
+  }
+
+  const avgCloud = count ? cloudSum / count : 50;
+  const avgVis = count ? Math.round((visSum / count) * 10) / 10 : 15;
+  const rainPenalty = precipSum >= 2 ? 0.45 : precipSum >= 0.3 ? 0.75 : 1.0;
+  const sClear = clamp(100 - avgCloud * 1.05);
+  const sVis = clamp((avgVis / 20) * 100);
+  const score = Math.round(clamp((0.75 * sClear + 0.25 * sVis) * rainPenalty));
+
+  let level = "阴天";
+  if (avgCloud < 15 && precipSum < 0.2) level = "晴空万里";
+  else if (avgCloud < 32 && precipSum < 0.3) level = "晴朗";
+  else if (avgCloud < 58) level = "晴间多云";
+  else if (avgCloud < 82) level = "多云";
+
+  const tRange = minT < 90 ? `${minT.toFixed(0)}~${maxT.toFixed(0)}°C` : "--";
+  const detail = `${level} | 白天平均云量 ${Math.round(avgCloud)}%，平均能见度 ${avgVis}km，白天气温 ${tRange}`;
+
+  return {
+    score,
+    rating: level,
+    summary: `${level} · ${score}分`,
+    detail,
+    metrics: { level, avgCloud: Math.round(avgCloud), avgVis, tRange, series },
+  };
+}
+
+function scoreRain(pointData, dateObj) {
+  let totalMm = 0;
+  let maxProb = 0;
+  let peakMm = 0;
+  let peakHour = null;
+  const blocks = [
+    { label: "00-04", hours: [0, 1, 2, 3], mm: 0 },
+    { label: "04-08", hours: [4, 5, 6, 7], mm: 0 },
+    { label: "08-12", hours: [8, 9, 10, 11], mm: 0 },
+    { label: "12-16", hours: [12, 13, 14, 15], mm: 0 },
+    { label: "16-20", hours: [16, 17, 18, 19], mm: 0 },
+    { label: "20-24", hours: [20, 21, 22, 23], mm: 0 },
+  ];
+
+  for (let h = 0; h < 24; h++) {
+    const rec = getHourRecord(pointData, `${dateObj.iso}T${String(h).padStart(2, "0")}:00`);
+    if (!rec) continue;
+    const mm = rec.rain ?? 0;
+    const prob = rec.precipitation_probability ?? 0;
+    totalMm += mm;
+    if (prob > maxProb) maxProb = prob;
+    if (mm > peakMm) {
+      peakMm = mm;
+      peakHour = `${String(h).padStart(2, "0")}:00`;
+    }
+    blocks[Math.floor(h / 4)].mm += mm;
+  }
+
+  totalMm = Math.round(totalMm * 10) / 10;
+  blocks.forEach((b) => (b.mm = Math.round(b.mm * 10) / 10));
+
+  let level = "无雨";
+  let score = 0;
+  if (totalMm >= 50.0) {
+    level = "暴雨";
+    score = Math.round(clamp(92 + (totalMm - 50) * 0.2, 92, 100));
+  } else if (totalMm >= 25.0) {
+    level = "大雨";
+    score = Math.round(80 + ((totalMm - 25) / 25) * 12);
+  } else if (totalMm >= 10.0) {
+    level = "中雨";
+    score = Math.round(65 + ((totalMm - 10) / 15) * 15);
+  } else if (totalMm >= 0.5) {
+    level = "小雨";
+    score = Math.round(42 + ((totalMm - 0.5) / 9.5) * 23);
+  } else if (totalMm >= 0.1 || maxProb >= 40) {
+    level = "零星阵雨";
+    score = Math.round(clamp(20 + maxProb * 0.25, 20, 40));
+  }
+
+  const detail =
+    totalMm >= 0.1
+      ? `${level}（24h 累计降雨 ${totalMm.toFixed(1)}mm）| 峰值 ${peakHour}（${peakMm.toFixed(1)}mm/h），最高降水概率 ${Math.round(maxProb)}%`
+      : maxProb >= 40
+        ? `局地可能有零星阵雨（最高降水概率 ${Math.round(maxProb)}%，累计降雨 < 0.1mm）`
+        : `当日无明显降雨（最高降水概率 ${Math.round(maxProb)}%）`;
+
+  return {
+    score,
+    rating: level,
+    summary: totalMm >= 0.1 ? `${level} ${totalMm}mm` : level,
+    detail,
+    metrics: { level, totalMm, maxProb: Math.round(maxProb), peakHour, blocks },
+  };
+}
+
 // ============================================================================
 // 四、总控入口（含 localStorage 缓存 + 7 天预报 + 今日最佳推荐）
 // ============================================================================
@@ -648,7 +835,7 @@ export async function getForecast({ city, lat, lon, days = 7, forceRefresh = fal
 
   const today = getChinaTodayParts();
   const dates = Array.from({ length: days }, (_, i) => addDays(today, i));
-  const cacheKey = `scenic_v3|${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}|${days}|${dates[0].iso}`;
+  const cacheKey = `scenic_v4|${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}|${days}|${dates[0].iso}`;
 
   if (!forceRefresh) {
     try {
@@ -698,6 +885,9 @@ export async function getForecast({ city, lat, lon, days = 7, forceRefresh = fal
     const rm = scoreRime(localData, dObj);
     const rb = scoreRainbow(localData, loc.lat, loc.lon, dObj);
     const mt = scoreMeteor(localData, dObj, moon.illumination);
+    const sn = scoreSnow(localData, dObj);
+    const su = scoreSunny(localData, dObj);
+    const rn = scoreRain(localData, dObj);
 
     const items = {
       morning_glow: { key: "morning_glow", name: "朝霞", ...mg, summary: `${mg.score}分 · ${mg.rating}` },
@@ -706,6 +896,9 @@ export async function getForecast({ city, lat, lon, days = 7, forceRefresh = fal
       rime: { key: "rime", name: "雾凇", ...rm, summary: `${rm.score}分 · ${rm.rating}` },
       rainbow: { key: "rainbow", name: "彩虹", ...rb, summary: `${rb.score}分 · ${rb.rating}` },
       meteor: { key: "meteor", name: "流星", ...mt, summary: `${mt.score}分 · ${mt.rating}` },
+      snow: { key: "snow", name: "下雪", ...sn },
+      sunny: { key: "sunny", name: "晴天", ...su },
+      rain: { key: "rain", name: "下雨", ...rn },
       sunrise: {
         key: "sunrise",
         name: "日出",
@@ -745,8 +938,8 @@ export async function getForecast({ city, lat, lon, days = 7, forceRefresh = fal
       },
     };
 
-    // 自动选出当日最佳拍摄机会（摄影决策横幅）
-    const scoredKeys = ["morning_glow", "evening_glow", "cloud_sea", "rime", "rainbow", "meteor"];
+    // 自动选出当日最佳拍摄机会（摄影决策横幅：包含中/大/暴雪与高通透晴天）
+    const scoredKeys = ["morning_glow", "evening_glow", "cloud_sea", "rime", "rainbow", "meteor", "snow", "sunny"];
     const ranked = scoredKeys.map((k) => items[k]).sort((a, b) => b.score - a.score);
     const best = ranked[0];
     let advice = "今日气象景观概率偏低，适合休整或查看未来 7 天趋势";
@@ -758,6 +951,8 @@ export async function getForecast({ city, lat, lon, days = 7, forceRefresh = fal
       else if (best.key === "rime") timeTip = `最佳观赏窗口 ${best.metrics.bestHour} 左右`;
       else if (best.key === "rainbow" && best.metrics.bestWindow) timeTip = `留意 ${best.metrics.bestWindow} 前后阵雨间隙`;
       else if (best.key === "meteor") timeTip = `建议入夜 21:00 后前往低光污染处观测`;
+      else if (best.key === "snow") timeTip = `${best.metrics.level}（累计 ${best.metrics.totalCm}cm），峰值 ${best.metrics.peakHour || "全天"}`;
+      else if (best.key === "sunny") timeTip = `${best.metrics.level}，平均能见度 ${best.metrics.avgVis}km，适合风光通透拍摄`;
       advice = `${best.name} ${best.score} 分（${best.rating}）· ${timeTip}`;
     }
 

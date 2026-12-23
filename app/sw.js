@@ -1,4 +1,4 @@
-const CACHE_NAME = "scenic-pwa-v3";
+const CACHE_NAME = "scenic-pwa-v4";
 const ASSETS = ["./", "./index.html", "./styles.css", "./engine.js", "./ui.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
