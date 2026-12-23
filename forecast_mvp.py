@@ -480,6 +480,9 @@ def score_rime(point_data: Dict[str, Any], date_cn: dt.date) -> Tuple[int, str]:
         if t >= 0.0:
             sc = 0
             detail = f"凌晨最低温 {t:.1f}°C（需低于 0°C 才可能结雾凇）"
+        elif rh < 72.0:
+            sc = 0
+            detail = f"{h:02d}:00 干冷（{t:.1f}°C，湿度仅 {int(rh)}%），水汽不足无法结雾凇"
         else:
             # 气温分 (-5 ~ -18°C 最佳)
             if -18.0 <= t <= -5.0:
@@ -488,9 +491,6 @@ def score_rime(point_data: Dict[str, Any], date_cn: dt.date) -> Tuple[int, str]:
                 s_temp = clamp((-t) / 5.0 * 85.0)
             else:
                 s_temp = clamp(100.0 - (-18.0 - t) * 4.0, 40.0, 100.0)
-
-            # 湿度分 (RH >= 85% 极佳)
-            s_rh = clamp((rh - 60.0) * 3.0)
 
             # 风速分 (1~4 m/s 最佳)
             if 1.0 <= wind_ms <= 4.0:
@@ -501,7 +501,17 @@ def score_rime(point_data: Dict[str, Any], date_cn: dt.date) -> Tuple[int, str]:
                 s_wind = clamp(100.0 - (wind_ms - 4.0) * 18.0)
 
             s_precip = 100.0 if precip < 0.2 else 40.0
-            sc = int(round(clamp(0.35 * s_temp + 0.35 * s_rh + 0.20 * s_wind + 0.10 * s_precip)))
+            if rh < 80.0:
+                moist_gate = ((rh - 72.0) / 8.0) * 0.35
+            elif rh < 85.0:
+                moist_gate = 0.35 + ((rh - 80.0) / 5.0) * 0.30
+            elif rh < 90.0:
+                moist_gate = 0.65 + ((rh - 85.0) / 5.0) * 0.23
+            else:
+                moist_gate = min(1.0, 0.88 + ((rh - 90.0) / 5.0) * 0.12)
+
+            base_score = 0.50 * s_temp + 0.35 * s_wind + 0.15 * s_precip
+            sc = int(round(clamp(base_score * moist_gate)))
             detail = f"{h:02d}:00 气温 {t:.1f}°C, 湿度 {int(rh)}%, 风速 {wind_ms:.1f}m/s"
 
         if sc > best_score:

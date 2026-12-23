@@ -482,21 +482,33 @@ function scoreRime(pointData, dateObj) {
     const precip = rec.precipitation ?? 0;
 
     let sc = 0;
-    let detail = `凌晨最低温 ${t.toFixed(1)}°C（需低于 0°C 才可能结雾凇）`;
-    if (t < 0) {
+    let detail = `凌晨气温 ${t.toFixed(1)}°C，湿度 ${Math.round(rh)}%`;
+    if (t >= 0) {
+      detail = `凌晨气温 ${t.toFixed(1)}°C（需低于 0°C 才可能结雾凇）`;
+    } else if (rh < 72) {
+      sc = 0;
+      detail = `${String(h).padStart(2, "0")}:00 干冷（${t.toFixed(1)}°C，湿度仅 ${Math.round(rh)}%），水汽不足无法结雾凇`;
+    } else {
       let sTemp;
       if (t >= -18 && t <= -5) sTemp = 100;
       else if (t > -5) sTemp = clamp((-t / 5) * 85);
       else sTemp = clamp(100 - (-18 - t) * 4, 40, 100);
 
-      const sRh = clamp((rh - 60) * 3);
       let sWind;
       if (windMs >= 1 && windMs <= 4) sWind = 100;
       else if (windMs < 1) sWind = 70 + windMs * 30;
       else sWind = clamp(100 - (windMs - 4) * 18);
 
       const sPrecip = precip < 0.2 ? 100 : 40;
-      sc = Math.round(clamp(0.35 * sTemp + 0.35 * sRh + 0.2 * sWind + 0.1 * sPrecip));
+      // 湿度是结雾凇的必要前提（乘法门控）：<72% 为0，80% 约0.35，85% 约0.65，90% 约0.88，>=95% 满分
+      let moistGate;
+      if (rh < 80) moistGate = ((rh - 72) / 8) * 0.35;
+      else if (rh < 85) moistGate = 0.35 + ((rh - 80) / 5) * 0.3;
+      else if (rh < 90) moistGate = 0.65 + ((rh - 85) / 5) * 0.23;
+      else moistGate = Math.min(1.0, 0.88 + ((rh - 90) / 5) * 0.12);
+
+      const baseScore = 0.5 * sTemp + 0.35 * sWind + 0.15 * sPrecip;
+      sc = Math.round(clamp(baseScore * moistGate));
       detail = `${String(h).padStart(2, "0")}:00 最佳 | 气温 ${t.toFixed(1)}°C，湿度 ${Math.round(rh)}%，风速 ${windMs.toFixed(1)}m/s`;
     }
 
@@ -636,7 +648,7 @@ export async function getForecast({ city, lat, lon, days = 7, forceRefresh = fal
 
   const today = getChinaTodayParts();
   const dates = Array.from({ length: days }, (_, i) => addDays(today, i));
-  const cacheKey = `scenic_v2|${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}|${days}|${dates[0].iso}`;
+  const cacheKey = `scenic_v3|${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}|${days}|${dates[0].iso}`;
 
   if (!forceRefresh) {
     try {
