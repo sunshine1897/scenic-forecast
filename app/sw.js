@@ -1,4 +1,4 @@
-const CACHE_NAME = "scenic-pwa-v1";
+const CACHE_NAME = "scenic-pwa-v2";
 const ASSETS = ["./", "./index.html", "./styles.css", "./engine.js", "./ui.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -17,10 +17,16 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  // 静态资源走缓存优先，气象 API 走网络优先
+  // 静态资源改用“网络优先 + 离线缓存兜底”，确保每次更新手机刷新立即可见
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(event.request).then((cached) => cached || fetch(event.request))
+      fetch(event.request)
+        .then((resp) => {
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return resp;
+        })
+        .catch(() => caches.match(event.request))
     );
   }
 });

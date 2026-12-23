@@ -234,8 +234,8 @@ function renderVizForItem(sel) {
     return `
       <div class="viz-box astro-flex">
         ${renderMoonSvg(m.phase)}
-        <div style="flex:1; font-size:12px; line-height:1.65; color:var(--text-sub)">
-          <div style="color:var(--text-main); font-weight:500; margin-bottom:2px">${m.name} · 月龄 ${m.ageDays} 天</div>
+        <div style="flex:1; font-size:calc(14.5px * var(--scale)); line-height:1.65; color:var(--text-sub)">
+          <div style="color:var(--text-main); font-weight:600; margin-bottom:3px">${m.name} · 月龄 ${m.ageDays} 天</div>
           <div>${m.stargazeTip}</div>
         </div>
       </div>
@@ -570,6 +570,19 @@ document.getElementById("appRoot").addEventListener("touchend", (e) => {
   const nextIdx = dx < 0 ? (idx + 1) % favorites.length : (idx - 1 + favorites.length) % favorites.length;
   loadSpot(favorites[nextIdx]);
 }, { passive: true });
+
+// 字号切换（默认已是大字护眼版，点击可一键切换「特大」）
+const FONT_KEY = "scenic_font_xl_v1";
+const fontBtn = document.getElementById("fontBtn");
+function applyFontMode(isXl) {
+  document.body.classList.toggle("font-xl", isXl);
+  fontBtn.textContent = isXl ? "标准" : "特大";
+  try {
+    localStorage.setItem(FONT_KEY, isXl ? "1" : "0");
+  } catch (_) {}
+}
+applyFontMode(localStorage.getItem(FONT_KEY) === "1");
+fontBtn.onclick = () => applyFontMode(!document.body.classList.contains("font-xl"));
 
 // 注册 PWA Service Worker
 if ("serviceWorker" in navigator) {
